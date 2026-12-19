@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+.env*
+.venv/
+.aws-sam/
+.aws/
+samconfig.toml
+*.log
+*.db*
+*.sqlite*
+__pycache__/
+.pytest_cache/

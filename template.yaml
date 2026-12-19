@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: JustForNow isolated reporting sandbox
+Parameters:
+  PublishNotices:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true','false']
+Conditions:
+  Publishing: !Equals [!Ref PublishNotices, 'true']
+Resources:
+  Report:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 5
+      InlineCode: |
+        def handler(event, context):
+            print("Demo reporting heartbeat")
+            return {"ok": True}
+      Events:
+        Tick:
+          Type: Schedule
+          Properties:
+            Name: justfornow-demo-reporting-job
+            Schedule: rate(1 hour)
+            Enabled: true
+  ReportErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: justfornow-demo-report-errors
+      AlarmDescription: Sandbox reporting Lambda error monitor with no action targets
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Report
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+  Reviews:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+  Alerts:
+    Type: AWS::SNS::Topic
+    Condition: Publishing
+  Inbox:
+    Type: AWS::SQS::Queue
+    Condition: Publishing
+    Properties:
+      MessageRetentionPeriod: 86400
+      SqsManagedSseEnabled: true
+  InboxPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Condition: Publishing
+    Properties:
+      Queues: [!Ref Inbox]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: sns.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt Inbox.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref Alerts
+  Delivery:
+    Type: AWS::SNS::Subscription
+    Condition: Publishing
+    DependsOn: InboxPolicy
+    Properties:
+      Protocol: sqs
+      Endpoint: !GetAtt Inbox.Arn
+      TopicArn: !Ref Alerts
+  Watcher:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      Runtime: python3.13
+      CodeUri: backend/
+      Handler: backend.cloud.handler
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE: !Ref Reviews
+          ALARM_ARN: !GetAtt ReportErrors.Arn
+          RULE_ARN: !GetAtt ReportTick.Arn
+          REPORT_ARN: !GetAtt Report.Arn
+          TOPIC: !If [Publishing, !Ref Alerts, '']
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Reviews.Arn
+            - Effect: Allow
+              Action: [events:DescribeRule, events:ListTargetsByRule]
+              Resource: !GetAtt ReportTick.Arn
+            - Effect: Allow
+              Action: cloudwatch:DescribeAlarms
+              Resource: !GetAtt ReportErrors.Arn
+            - Effect: Allow
+              Action: cloudtrail:LookupEvents
+              Resource: '*'
+            - !If
+              - Publishing
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref Alerts
+              - !Ref AWS::NoValue
+      Events:
+        Review:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Enabled: true
+Outputs:
+  AlarmArn:
+    Value: !GetAtt ReportErrors.Arn
+  InboxUrl:
+    Condition: Publishing
+    Value: !Ref Inbox
+  JournalName:
+    Value: !Ref Reviews
+  ReportArn:
+    Value: !GetAtt Report.Arn
+  WatcherName:
+    Value: !Ref Watcher
+  AlertsArn:
+    Condition: Publishing
+    Value: !Ref Alerts
+  RuleArn:
+    Value: !GetAtt ReportTick.Arn
