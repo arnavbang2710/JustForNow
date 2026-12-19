@@ -261,3 +261,31 @@ def test_local_drafts(api, monkeypatch):
     monkeypatch.setattr(local_ai, "vectors", lambda words: {})
     assert api("shift", body)[1]["source"] == "Local keyword matching"
     assert api("state")[1] == state
+
+
+def test_ollama_drafts_and_offline_fallback(api, monkeypatch):
+    from backend import gemma, local_ai
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(server, "model", gemma.MODEL)
+    monkeypatch.setattr(local_ai, "vectors", lambda words: {})
+    generate = Mock(
+        side_effect=[
+            "Which edit changed the baseline?",
+            '{"ids":[0,1]}',
+            ValueError(),
+            ValueError(),
+            ValueError(),
+        ]
+    )
+    monkeypatch.setattr(gemma, "generate", generate)
+    state = api("state")[1]
+    data = dict(rev=state["rev"], ai=True)
+    item = dict(data, id=state["items"][0]["id"])
+    assert gemma.LABEL in api("brief", item)[1]["text"]
+    assert api("shift", data)[1]["source"] == gemma.LABEL
+    assert "Gemma fallback" in api("brief", item)[1]["text"]
+    assert "Gemma fallback" in api("shift", data)[1]["source"]
+    assert "question" in api("propose", {"note": "sale through Friday"})[1]
+    assert api("state")[1] == state
+    assert generate.call_count == 5

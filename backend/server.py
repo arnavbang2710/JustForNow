@@ -6,6 +6,7 @@ import argparse, json, mimetypes, secrets, sqlite3, threading, logging
 from .engine import seed, update, assess
 from .aws import Sandbox
 from .intent import proposal
+from . import gemma
 from .recommend import enrich
 
 from .brief import Drafts, priority, shift_summary, validate_hook
@@ -193,7 +194,11 @@ if __name__ == "__main__":
     parser.add_argument("--aws-region")
     parser.add_argument("--allow-demo-enable", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument(
+    providers = parser.add_mutually_exclusive_group()
+    providers.add_argument(
+        "--ollama", action="store_true", help="Draft locally with Ollama and Gemma 3 4B"
+    )
+    providers.add_argument(
         "--bedrock-model", help="Opt in to paid Bedrock proposals for AWS mode"
     )
     parser.add_argument(
@@ -219,7 +224,9 @@ if __name__ == "__main__":
             validate_hook(hook)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.bedrock_model:
+    if args.ollama:
+        model = gemma.MODEL
+    elif args.bedrock_model:
         if not (args.bedrock_region or args.aws_region):
             parser.error("Choose an AWS region for Bedrock")
         import boto3

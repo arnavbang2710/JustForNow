@@ -15,7 +15,8 @@ flowchart TD
   API <-->|Connected mode| DB
   API <-->|Demo mode| Demo[(SQLite)]
   API -->|Recheck before approved restore| Checks
-  API -->|Optional drafting| AI[Amazon Bedrock]
+  API -->|Local drafts| AI[Ollama · Gemma 3 4B]
+  API -->|Offline fallback| ML[Word embeddings or keywords]
   API -->|Confirmed preview only| Slack[Slack webhook]
 ```
 
@@ -32,9 +33,34 @@ python3 -m backend.server
 
 Open http://127.0.0.1:8765 in the same machine's browser. The default mode needs no AWS credentials. SQLite stores changes across restarts. Reset demo replaces sample data only. Connected mode uses the deployed DynamoDB table instead.
 
+## Local generative AI with Gemma 3 4B
+
+Install [Ollama](https://ollama.com/download). Start the desktop app or run `ollama serve` in another terminal. After the frontend build, run these commands from the repository root in place of the plain server command.
+
+```sh
+ollama pull gemma3:4b
+python3 -m backend.server --ollama --setup-slack
+```
+
+Open [the dashboard](http://127.0.0.1:8765). Slack setup is optional. The current model runs through the loopback endpoint at `127.0.0.1:11434`. No model weights or credentials ship with this project.
+
+- **Shift summary → Summarize with Gemma 3 4B** selects evidence from the first eight open assessments. The server renders the selected facts from the original records and always includes the highest priority item. Compare it with the evidence in the unchanged queue.
+- **Slack handover → Draft with Gemma 3 4B** suggests a review question using the reason, resource type, state values, status and assessment. The preview expires in five minutes. A separate click is required to send.
+- **Fill from a note** parses common dates locally first. Gemma can suggest a date and a verbatim reason for other notes. Check the proposed time and reason before saving.
+
+Only one generation runs at a time. Busy, invalid or unavailable responses fall back to local evidence selection or a request for clarification. Model output may be wrong. It cannot call tools, approve a restoration or send messages. The optional Bedrock provider is disabled in this mode.
+
+To check the installed model separately, run `python3 -m scripts.check_gemma` with Ollama running. This uses temporary sample data, checks all three generated drafts and exits with an error if a fallback was used. No AWS or Slack connection is needed.
+
+If Ollama reports that Metal cannot allocate a buffer in a restricted macOS session, stop the running Ollama instance and start it in CPU mode. This was the configuration used for the live draft checks.
+
+```sh
+LLAMA_ARG_DEVICE=none LLAMA_ARG_N_GPU_LAYERS=0 GGML_METAL_DEVICES=0 OLLAMA_NO_CLOUD=1 ollama serve
+```
+
 ## On-device handovers
 
-With no Bedrock model configured, open **Shift summary → Highlight distinct evidence locally** or **Slack handover → Match review question locally**. On macOS with Swift and the English Natural Language word embedding available, the server combines cosine similarity of averaged word vectors with word overlap. It retrieves a question from a status-specific set and selects up to three distinct assessment excerpts from the top eight changes, keeping the highest priority first. The first run may take longer while Swift builds its module cache.
+With neither generative provider configured, open **Shift summary → Highlight distinct evidence locally** or **Slack handover → Match review question locally**. On macOS with Swift and the English Natural Language word embedding available, the server combines cosine similarity of averaged word vectors with word overlap. It retrieves a question from a status-specific set and selects up to three distinct assessment excerpts from the top eight changes, keeping the highest priority first. The first run may take longer while Swift builds its module cache.
 
 These are retrieval and extractive summarization features. They do not generate free-form text. If embeddings are unavailable, the source label switches to **Local keyword matching**. Drafting stays on the machine and leaves the underlying queue and approvals unchanged. Sending to Slack is a separate confirmed step.
 
@@ -74,7 +100,7 @@ npm install --prefix frontend --no-save --package-lock=false playwright-core
 NODE_PATH="$PWD/frontend/node_modules" python -m scripts.check_ui
 ```
 
-Integration tests run AWS SDK requests against Moto. CloudTrail and Bedrock use test responses. The HTTP test runs a loopback server and checks session protection, stale approvals and the proposal workflow. No AWS account is needed for these tests.
+Integration tests run AWS SDK requests against Moto. CloudTrail, Ollama and Bedrock use test responses. The HTTP test runs a loopback server and checks session protection, stale approvals and the proposal workflow. No AWS account is needed for these tests.
 
 ## How the connected backend works
 

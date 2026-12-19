@@ -341,6 +341,8 @@ function Story({ x }: { x: Item }) {
     </section>
   );
 }
+const gemmaModel = "gemma3:4b";
+
 function DraftReview({ token, model }: { token: string; model?: string }) {
   const [note, setNote] = useState("");
   const [status, report] = useState("");
@@ -364,7 +366,10 @@ function DraftReview({ token, model }: { token: string; model?: string }) {
         due.value + ":00+05:30";
       (form.elements.namedItem("reason") as HTMLTextAreaElement).value =
         data.reason;
-      report("Draft ready. Check the time and reason before saving.");
+      report(
+        (data.source === "ollama" ? "Gemma 3 4B · " : "") +
+          "Draft ready. Check the time and reason before saving.",
+      );
     } catch {
       report("Draft unavailable. Fill in the fields below.");
     } finally {
@@ -375,7 +380,11 @@ function DraftReview({ token, model }: { token: string; model?: string }) {
     <details className="draft">
       <summary>Fill from a note</summary>
       <label>
-        {model ? "Note may be sent to Bedrock" : "Local date helper"}
+        {model === gemmaModel
+          ? "Local date helper · Gemma 3 4B for unmatched notes"
+          : model
+            ? "Note may be sent to Bedrock"
+            : "Local date helper"}
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -496,15 +505,25 @@ function Brief({ d, x }: { d: Data; x: Item }) {
         </button>
         {(d.model || d.localAI) && (
           <button disabled={pending} onClick={() => request(false, true)}>
-            {d.model ? "Draft with Bedrock" : "Match review question locally"}
+            {d.model === gemmaModel
+              ? "Draft with Gemma 3 4B"
+              : d.model
+                ? "Draft with Bedrock"
+                : "Match review question locally"}
           </button>
         )}
       </div>
-      {d.model && (
+      {d.model === gemmaModel ? (
         <small>
-          Bedrock receives the reason and change evidence. Usage may incur
-          charges.
+          Ollama runs on this computer. Check the question before sharing.
         </small>
+      ) : (
+        d.model && (
+          <small>
+            Bedrock receives the reason and change evidence. Usage may incur
+            charges.
+          </small>
+        )
       )}
       {preview && (
         <>
@@ -636,7 +655,11 @@ function Shift({
           </button>
           {(d.model || d.localAI) && (
             <button disabled={busy} onClick={() => draft(true)}>
-              {d.model ? "Summarize evidence with Bedrock · fees may apply" : "Highlight distinct evidence locally"}
+              {d.model === gemmaModel
+                ? "Summarize with Gemma 3 4B"
+                : d.model
+                  ? "Summarize evidence with Bedrock · fees may apply"
+                  : "Highlight distinct evidence locally"}
             </button>
           )}
         </div>
