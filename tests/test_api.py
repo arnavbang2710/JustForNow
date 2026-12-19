@@ -240,3 +240,24 @@ def test_bedrock_operation_not_allowed(api, monkeypatch):
         assert status == 200
         assert "Local rules" in result[key]
         assert "operation not allowed" in result[key]
+
+
+def test_local_drafts(api, monkeypatch):
+    from backend import local_ai
+
+    state = api("state")[1]
+    assert state["localAI"] and not state["model"]
+    body = dict(rev=state["rev"], ai=True)
+    blocked = next(x for x in state["items"] if x["name"] == "payments-fleet")
+    monkeypatch.setattr(
+        local_ai, "vectors", lambda words: {"edited": [1, 0], "changed": [1, 0]}
+    )
+    preview = api("brief", dict(body, id=blocked["id"]))[1]["text"]
+    assert "Apple word embeddings" in preview and "latest edit" in preview
+    report = api("shift", body)[1]
+    assert "Apple word embeddings" in report["source"]
+    highlights, queue = report["text"].split("Review queue")
+    assert "payments-fleet" in highlights and "payments-fleet" in queue
+    monkeypatch.setattr(local_ai, "vectors", lambda words: {})
+    assert api("shift", body)[1]["source"] == "Local keyword matching"
+    assert api("state")[1] == state

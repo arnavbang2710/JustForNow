@@ -53,6 +53,7 @@ def transact(data):
         token=token,
         writes=writes,
         model=model,
+        localAI=not model,
         slack=bool(hook),
         slackSetup=setup_slack and not hook,
     )
@@ -135,7 +136,12 @@ class Handler(BaseHTTPRequestHandler):
                 if body["rev"] != state["rev"]:
                     raise ValueError("Refresh before drafting.")
                 return self.send(
-                    200, shift_summary(state, bedrock if body["ai"] else None, model)
+                    200,
+                    shift_summary(
+                        state,
+                        bedrock if body["ai"] else None,
+                        (model or "local-embeddings") if body["ai"] else None,
+                    ),
                 )
             if self.path == "/api/brief":
                 if set(body) != {"id", "rev", "ai"} or type(body["ai"]) is not bool:
@@ -150,7 +156,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Refresh the change before drafting.")
                 return self.send(
                     200,
-                    drafts.preview(state, item, bedrock if body["ai"] else None, model),
+                    drafts.preview(
+                        state,
+                        item,
+                        bedrock if body["ai"] else None,
+                        (model or "local-embeddings") if body["ai"] else None,
+                    ),
                 )
             if self.path == "/api/slack":
                 if (

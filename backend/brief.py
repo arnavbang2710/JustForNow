@@ -8,6 +8,7 @@ import time
 from http.client import HTTPSConnection, HTTPException
 from datetime import datetime
 from .intent import IST
+from . import local_ai
 
 
 def fallback_source(exc):
@@ -62,7 +63,9 @@ def compose(state, item, client=None, model=None):
         x["status"], "What dependencies should we check before approving restoration?"
     )
     source = "Local rules"
-    if client and model:
+    if model == "local-embeddings" and client is None:
+        question, source = local_ai.question(x)
+    elif client and model:
         facts = {
             k: x[k]
             for k in (
@@ -209,7 +212,10 @@ def shift_summary(state, client=None, model=None):
     if len(active) > 8:
         lines.append(f"Plus {len(active)-8} more in the queue.")
     source = "Local rules"
-    if active and client and model:
+    if active and model == "local-embeddings" and client is None:
+        highlights, source = local_ai.digest(active[:8])
+        lines.insert(1, "Key evidence\n" + highlights + "\n\nReview queue")
+    elif active and client and model:
         facts = [
             {k: x[k] for k in ("kind", "risk", "title", "detail")} for x in active[:8]
         ]

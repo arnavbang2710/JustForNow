@@ -32,6 +32,12 @@ python3 -m backend.server
 
 Open http://127.0.0.1:8765 in the same machine's browser. The default mode needs no AWS credentials. SQLite stores changes across restarts. Reset demo replaces sample data only. Connected mode uses the deployed DynamoDB table instead.
 
+## On-device handovers
+
+With no Bedrock model configured, open **Shift summary → Highlight distinct evidence locally** or **Slack handover → Match review question locally**. On macOS with Swift and the English Natural Language word embedding available, the server combines cosine similarity of averaged word vectors with word overlap. It retrieves a question from a status-specific set and selects up to three distinct assessment excerpts from the top eight changes, keeping the highest priority first. The first run may take longer while Swift builds its module cache.
+
+These are retrieval and extractive summarization features. They do not generate free-form text. If embeddings are unavailable, the source label switches to **Local keyword matching**. Drafting stays on the machine and leaves the underlying queue and approvals unchanged. Sending to Slack is a separate confirmed step.
+
 ## Two-minute walkthrough
 
 1. Start with checkout-api. Compare peak demand with the original concurrency. Select orders-worker to see why it still needs more time.

@@ -69,6 +69,7 @@ type Data = {
   slack?: boolean;
   slackSetup?: boolean;
   model?: string;
+  localAI?: boolean;
   history: { at: string; name: string; message: string; id: string }[];
 };
 const fmt = (s: string) =>
@@ -493,9 +494,9 @@ function Brief({ d, x }: { d: Data; x: Item }) {
         <button disabled={pending} onClick={() => request()}>
           Draft locally
         </button>
-        {d.model && (
+        {(d.model || d.localAI) && (
           <button disabled={pending} onClick={() => request(false, true)}>
-            Draft with Bedrock
+            {d.model ? "Draft with Bedrock" : "Match review question locally"}
           </button>
         )}
       </div>
@@ -633,9 +634,9 @@ function Shift({
           >
             {copied || "Copy summary"}
           </button>
-          {d.model && (
+          {(d.model || d.localAI) && (
             <button disabled={busy} onClick={() => draft(true)}>
-              Summarize evidence with Bedrock · fees may apply
+              {d.model ? "Summarize evidence with Bedrock · fees may apply" : "Highlight distinct evidence locally"}
             </button>
           )}
         </div>

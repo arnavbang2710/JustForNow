@@ -11,3 +11,4 @@ samconfig.toml
 *.sqlite*
 __pycache__/
 .pytest_cache/
+.swift-cache/
